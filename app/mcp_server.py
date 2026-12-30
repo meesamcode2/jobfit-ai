@@ -54,7 +54,8 @@ async def skill_gap(cv_id: str, job_id: str) -> dict:
 
 @mcp.tool()
 async def search_jobs(query: str, cv_id: str = "", limit: int = 5) -> dict:
-    """Search remote jobs by keywords such as 'react developer'. With a cv_id, results are ranked by match score."""
+    """Search live jobs by keywords such as 'react developer'. With a cv_id, results are ranked by match score.
+    If keyword_match is false, no job had those words and the results fit the skills in the CV instead."""
     params = {"query": query, "limit": max(1, min(limit, 20))}
     if cv_id:
         params["cv_id"] = cv_id

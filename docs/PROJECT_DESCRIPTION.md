@@ -1,12 +1,11 @@
 # JobFit AI: Project Description
 
-**GitHub repository:** [paste link]
-**Live website:** [paste link]
-**Submitted by:** [name and roll number]
+**GitHub repository:** https://github.com/meesamcode2/jobfit-ai
+**Live website:** https://jobfit-ai-bgb9.onrender.com
 
 ## Purpose
 
-Fresh graduates often apply for jobs without knowing whether their CV fits the advert or which skills are missing. JobFit AI compares a CV with a job advert, explains the result and suggests what to learn next. It also searches remote jobs and ranks them against the CV.
+Fresh graduates often apply for jobs without knowing whether their CV fits the advert or which skills are missing. JobFit AI compares a CV with a job advert, explains the result and suggests what to learn next. It also searches live jobs and ranks them against the CV.
 
 ## Features
 
@@ -14,7 +13,7 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 - **Match score:** gives a score from 0 to 100 with matched and missing skills. Required and optional skills are treated differently.
 - **Learning plan:** lists missing skills by priority, most with a link to learn from.
 - **CV quality check:** runs 8 checks, such as contact details, sections and results with numbers.
-- **Job search:** gets remote jobs from the Remotive API and ranks them by match score.
+- **Job search:** gets live jobs from the Remotive and Arbeitnow APIs and ranks them by match score.
 - **AI assistant:** answers questions in chat and shows which MCP tools it used.
 
 ## How it works
@@ -34,7 +33,7 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 | FastAPI backend | `app/main.py` |
 | REST API integration | Each MCP tool calls a FastAPI endpoint |
 | API-based data exchange | JSON requests and responses, checked with Pydantic |
-| External services | Remotive jobs API and a language model API |
+| External services | Remotive and Arbeitnow jobs APIs and a language model API |
 | Machine learning | `app/ml.py`: TF-IDF, cosine similarity and Logistic Regression |
 
 ## MCP tools
@@ -45,7 +44,7 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 | `add_job` | `POST /api/jobs` | Saves a job advert |
 | `match_score` | `POST /api/match` | Scores the CV against the job |
 | `skill_gap` | `POST /api/skill-gap` | Makes a learning plan |
-| `search_jobs` | `GET /api/jobs` | Searches and ranks remote jobs |
+| `search_jobs` | `GET /api/jobs` | Searches and ranks live jobs |
 | `review_cv` | `GET /api/cv/{cv_id}/review` | Checks CV quality |
 
 ## Machine learning

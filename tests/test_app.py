@@ -25,8 +25,10 @@ JOB = "Requirements:\nPython, REST APIs, SQL, Docker and Git.\nNice to have:\nAW
 
 @pytest.fixture()
 def api(monkeypatch):
-    monkeypatch.setattr(jobs, "_fetch", lambda: (_ for _ in ()).throw(OSError("offline")))
-    jobs._cache.update(until=0.0, jobs=[], source="sample")
+    def offline(url):
+        raise OSError("offline")
+    monkeypatch.setattr(jobs, "_get", offline)
+    jobs._cache.clear()
     return TestClient(app)
 
 
@@ -104,12 +106,40 @@ def test_sample_jobs_are_labelled(api):
     assert [j["score"] for j in r["jobs"]] == sorted((j["score"] for j in r["jobs"]), reverse=True)
 
 
-def test_live_job_format(monkeypatch):
-    payload = {"jobs": [{"id": 5, "title": "Dev", "company_name": "X", "url": "https://remotive.com/5",
-                         "candidate_required_location": "", "description": "<p>Python &amp; SQL</p><li>Git</li>"}]}
-    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, json=payload, request=httpx.Request("GET", jobs.URL)))
-    job = jobs._fetch()[0]
-    assert job["description"] == "Python & SQL\nGit" and job["location"] == "Remote"
+REMOTIVE = {"jobs": [{"id": 5, "title": "Office Assistant", "company_name": "X ", "url": "https://remotive.com/5",
+                      "candidate_required_location": "", "description": "<p>Excel &amp; SQL</p><li>Git</li>"}]}
+ARBEITNOW = {"data": [{"slug": "dev-1", "title": "Developer", "company_name": "Y", "url": "https://www.arbeitnow.com/dev-1",
+                       "remote": True, "location": "Berlin", "description": "&lt;p&gt;React &amp;amp; JavaScript&lt;/p&gt;<p>Git</p>"}]}
+
+
+@pytest.fixture()
+def live(api, monkeypatch):
+    monkeypatch.setattr(jobs, "_get", lambda url: REMOTIVE if "remotive" in url else ARBEITNOW)
+    return api
+
+
+def test_live_job_formats(live):
+    assert jobs.fetch_remotive()[0]["description"] == "Excel & SQL\nGit"
+    job = jobs.fetch_arbeitnow()[0]
+    assert job["description"] == "React & JavaScript\nGit" and job["location"] == "Berlin (remote)"
+
+
+def test_search_falls_back_to_cv_skills(live):
+    cv_id, _ = ids(live)
+    r = live.get("/api/jobs", params={"query": "react", "cv_id": cv_id}).json()
+    assert r["source"] == "live" and r["keyword_match"] and len(r["jobs"]) == 1
+    r = live.get("/api/jobs", params={"query": "java", "cv_id": cv_id}).json()  # must not match JavaScript
+    assert not r["keyword_match"] and r["jobs"][0]["title"] == "Developer"
+    assert live.get("/api/jobs", params={"query": "java"}).json()["jobs"] == []
+
+
+def test_one_source_down(live, monkeypatch):
+    def half(url):
+        if "remotive" in url:
+            raise OSError("down")
+        return ARBEITNOW
+    monkeypatch.setattr(jobs, "_get", half)
+    assert [j["source"] for j in jobs.all_jobs()[0]] == ["Arbeitnow"]
 
 
 # The tests below run the real server, so the agent starts the real MCP server.

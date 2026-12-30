@@ -113,16 +113,19 @@ def search_jobs(query: str = Query("", max_length=200), cv_id: str | None = None
     """Search jobs. With cv_id, the best keyword hits are ranked by match score."""
     found, source = jobs.search(query)
     person = get_cv(cv_id) if cv_id else None
+    keyword_match = bool(found)
+    if not found and person:  # nothing for these words: fall back to the skills in the CV
+        found, source = jobs.search(" ".join(person["skills"]))
     results = []
     for job in found[: 40 if person else limit]:
-        item = {k: job[k] for k in ("job_id", "title", "company", "location", "url")}
+        item = {k: job[k] for k in ("job_id", "title", "company", "location", "url", "source")}
         if person:
             result = ml.match(person["text"], person["skills"], job["description"])
             item |= {k: result[k] for k in ("score", "verdict", "matched_skills", "missing_required")}
         results.append(item)
     if person:
         results.sort(key=lambda j: -j["score"])
-    return {"source": source, "count": len(results[:limit]), "jobs": results[:limit]}
+    return {"source": source, "keyword_match": keyword_match, "count": len(results[:limit]), "jobs": results[:limit]}
 
 
 @app.post("/api/match", tags=["Matching"])

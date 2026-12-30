@@ -3,7 +3,7 @@
 
 def _job(n, title, description):
     return {"job_id": f"sample_{n}", "title": title, "company": "Sample company (not a real job)",
-            "location": "Remote", "url": None, "description": description}
+            "location": "Remote", "url": None, "source": "sample", "description": description}
 
 
 SAMPLE_JOBS = [
