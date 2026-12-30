@@ -123,10 +123,10 @@ $("forget").addEventListener("click", async () => {
 
 function addMessage(text, mine, tools) {
   const box = el("div", null, mine ? "msg me" : "msg");
-  // Turn web addresses into links; everything else stays plain text.
-  text.split(/(https?:\/\/[^\s<>"')\]]+)/).forEach((part, i) => {
+  // Turn web addresses into links and **text** into bold; the rest stays plain text.
+  text.split(/(https?:\/\/[^\s<>"')\]*]+)/).forEach((part, i) => {
     if (i % 2) { const a = el("a", part); a.href = part; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
-    else box.append(part);
+    else part.split(/\*\*(.+?)\*\*/).forEach((piece, k) => box.append(k % 2 ? el("strong", piece) : piece));
   });
   if (tools?.length) box.append(el("span", `MCP tools used: ${tools.map((t) => t.tool + (t.ok ? "" : " (failed)")).join(" → ")}`, "tools"));
   $("log").append(box); $("log").scrollTop = $("log").scrollHeight;

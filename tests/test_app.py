@@ -190,7 +190,9 @@ def test_agent_with_a_fake_llm():
             seen.append(body)
             last = body["messages"][-1]
             if last["role"] == "tool":
-                message = {"role": "assistant", "content": f"Score {json.loads(last['content'])['score']}"}
+                message = {"role": "assistant", "content": f"اسکور {json.loads(last['content'])['score']}"}  # wrong script
+            elif "Latin letters only" in last["content"]:
+                message = {"role": "assistant", "content": "Score theek hai"}
             else:
                 system = body["messages"][0]["content"].split("Current cv_id: ")[1]
                 args = {"cv_id": system.split(".")[0], "job_id": system.split("job_id: ")[1].split(".")[0]}
@@ -213,7 +215,7 @@ def test_agent_with_a_fake_llm():
     try:
         cv_id, job_id = ids(client)
         r = client.post("/api/chat", json={"message": "fit?", "cv_id": cv_id, "job_id": job_id}).json()
-        assert r["mode"] == "llm" and r["reply"].startswith("Score ") and r["tools_used"][0]["ok"], r
+        assert r["mode"] == "llm" and r["reply"] == "Score theek hai" and r["tools_used"][0]["ok"], r
         assert "sara@example.com" not in json.dumps(seen)  # the CV text never goes to the model
     finally:
         process.terminate()
