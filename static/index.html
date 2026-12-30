@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobFit AI</title>
+<meta name="description" content="Compare your CV with a job advert, see missing skills and find matching jobs.">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <p class="brand">JobFit <mark>AI</mark></p>
+  <h1>See which parts of the job your CV already covers</h1>
+  <p class="lead">Add your CV and a job advert. You get a match score, the skills you are missing, and an assistant that can find jobs for you.</p>
+</header>
+
+<main>
+  <section class="inputs" aria-label="Your CV and the job">
+    <form id="compare">
+      <fieldset>
+        <legend>Your CV</legend>
+        <label for="file">Upload a PDF, DOCX or TXT file (up to 3 MB)</label>
+        <input type="file" id="file" accept=".pdf,.docx,.txt">
+        <label for="cv">Or paste the text</label>
+        <textarea id="cv" rows="7" maxlength="100000"></textarea>
+      </fieldset>
+      <fieldset>
+        <legend>The job</legend>
+        <label for="job">Paste the job advert</label>
+        <textarea id="job" rows="7" maxlength="20000"></textarea>
+      </fieldset>
+      <p id="error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="submit" id="go">Compare CV and job</button>
+        <button type="button" class="quiet" id="example">Use an example</button>
+      </div>
+      <p class="small">Your CV stays in the server's memory for up to one hour and is never saved to disk. <button type="button" class="link" id="forget" hidden>Delete it now</button></p>
+    </form>
+  </section>
+
+  <section id="result" aria-live="polite" aria-label="Result">
+    <div class="empty" id="empty"><p>Your result will appear here.</p><p class="small">Skills you have look <mark>like this</mark>, and missing ones look <span class="miss">like this</span>.</p></div>
+    <div id="filled" hidden>
+      <p class="score"><strong id="score"></strong><span>/100</span></p>
+      <div class="bar"><div id="bar"></div></div>
+      <h2 id="verdict"></h2>
+      <p id="facts" class="small"></p>
+      <h3>Skills you have</h3><p id="have" class="chips"></p>
+      <h3>Missing required skills</h3><p id="must" class="chips"></p>
+      <div id="niceBox"><h3>Missing, but optional</h3><p id="nice" class="chips"></p></div>
+      <details id="planBox"><summary>What to learn first</summary><ol id="plan"></ol></details>
+      <details><summary>CV quality check: <span id="reviewScore"></span></summary><ul id="review"></ul></details>
+      <p class="small" id="note"></p>
+    </div>
+  </section>
+
+  <section class="chat" aria-label="Assistant">
+    <h2>Ask the assistant</h2>
+    <p class="small">It works in English, Urdu or Roman Urdu. Under each answer you can see the MCP tools it used.</p>
+    <div id="log" role="log"></div>
+    <div class="suggest" id="suggest">
+      <button type="button" class="quiet">Does my CV fit this job?</button>
+      <button type="button" class="quiet">What should I learn?</button>
+      <button type="button" class="quiet">Review my CV</button>
+      <button type="button" class="quiet">Find Python jobs for me</button>
+    </div>
+    <form id="ask">
+      <label for="msg" class="hide">Your question</label>
+      <input id="msg" maxlength="2000" autocomplete="off" placeholder="Mere liye React jobs dhoondo">
+      <button type="submit" id="send">Ask</button>
+    </form>
+  </section>
+</main>
+
+<footer><p>Live jobs come from <a href="https://remotive.com" rel="noopener">Remotive</a>. Developers: see the <a href="/docs">REST API docs</a>.</p></footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

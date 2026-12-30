@@ -1,0 +1,191 @@
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sklearn.model_selection import cross_val_score
+
+from app import jobs, ml
+from app.main import app
+from app.skills import find_skills, split_job_skills
+
+ROOT = Path(__file__).resolve().parent.parent
+CV = """Sara Khan, sara@example.com, github.com/sara
+Education: BS Computer Science
+Skills: Python, FastAPI, React, MySQL, Git
+Projects: Built a booking website with FastAPI and React for 50 users."""
+JOB = "Requirements:\nPython, REST APIs, SQL, Docker and Git.\nNice to have:\nAWS, React"
+
+
+@pytest.fixture()
+def api(monkeypatch):
+    monkeypatch.setattr(jobs, "_fetch", lambda: (_ for _ in ()).throw(OSError("offline")))
+    jobs._cache.update(until=0.0, jobs=[], source="sample")
+    return TestClient(app)
+
+
+def ids(api):
+    return (api.post("/api/cv/text", json={"text": CV}).json()["cv_id"],
+            api.post("/api/jobs", json={"description": JOB}).json()["job_id"])
+
+
+def test_skill_names_that_look_alike():
+    assert find_skills("JavaScript only") == ["JavaScript"]
+    assert find_skills("React Native") == ["React Native"]
+    assert set(find_skills("C++, C# and .NET")) == {"C++", "C#", ".NET"}
+    assert "Excel" not in find_skills("You will excel here")
+    assert "Go" not in find_skills("Go to our site")
+
+
+def test_required_and_optional_skills():
+    required, nice = split_job_skills(JOB)
+    assert set(required) == {"Python", "REST APIs", "SQL", "Docker", "Git"}
+    assert set(nice) == {"AWS", "React"}
+    assert split_job_skills("You know Python. Docker is a plus.") == (["Python"], ["Docker"])
+
+
+def test_classifier():
+    x, y = ml.make_dataset()
+    assert cross_val_score(ml.build_classifier(), x, y, cv=5).mean() > 0.9
+    assert ml.predict_role("Figma wireframes and user research")[0]["role"] == "UI/UX Designer"
+
+
+def test_match(api):
+    cv_id, job_id = ids(api)
+    r = api.post("/api/match", json={"cv_id": cv_id, "job_id": job_id}).json()
+    assert r["missing_required"] == ["Docker"] and r["missing_nice_to_have"] == ["AWS"]
+    assert "SQL" in r["matched_skills"]  # implied by MySQL
+    bad = api.post("/api/jobs", json={"description": "Requirements:\nFigma, SEO, Google Ads, Tableau and Excel"}).json()["job_id"]
+    assert api.post("/api/match", json={"cv_id": cv_id, "job_id": bad}).json()["score"] < 30 < 60 < r["score"]
+    plan = api.post("/api/skill-gap", json={"cv_id": cv_id, "job_id": job_id}).json()["plan"]
+    assert [(p["skill"], p["priority"]) for p in plan] == [("Docker", "high"), ("AWS", "medium")]
+
+
+def test_either_or_skills():
+    job = "Requirements: FastAPI or Django, and Docker"
+    assert ml.match(CV, ["FastAPI"], job)["missing_required"] == ["Docker"]
+    assert ml.match(CV, ["Git"], job)["missing_required"] == ["FastAPI", "Django", "Docker"]
+
+
+def test_files_and_errors(api):
+    assert api.post("/api/cv", files={"file": ("a.txt", CV.encode())}).status_code == 200
+    assert api.post("/api/cv", files={"file": ("a.pdf", b"not a pdf")}).status_code == 422
+    assert api.post("/api/cv", files={"file": ("a.exe", b"x")}).status_code == 422
+    assert api.post("/api/cv", files={"file": ("a.txt", b"x" * (3 * 1024 * 1024 + 1))}).status_code == 413
+    assert api.post("/api/match", json={"cv_id": "no", "job_id": "no"}).status_code == 404
+
+
+def test_docx(api, tmp_path):
+    from docx import Document
+    doc = Document()
+    for line in CV.splitlines():
+        doc.add_paragraph(line)
+    doc.save(tmp_path / "cv.docx")
+    r = api.post("/api/cv", files={"file": ("cv.docx", (tmp_path / "cv.docx").read_bytes())})
+    assert "FastAPI" in r.json()["skills"]
+
+
+def test_delete_cv(api):
+    cv_id, _ = ids(api)
+    assert api.delete(f"/api/cv/{cv_id}").status_code == 204
+    assert api.get(f"/api/cv/{cv_id}/review").status_code == 404
+
+
+def test_sample_jobs_are_labelled(api):
+    cv_id, _ = ids(api)
+    r = api.get("/api/jobs", params={"query": "python backend", "cv_id": cv_id}).json()
+    assert r["source"] == "sample" and r["jobs"][0]["url"] is None
+    assert [j["score"] for j in r["jobs"]] == sorted((j["score"] for j in r["jobs"]), reverse=True)
+
+
+def test_live_job_format(monkeypatch):
+    payload = {"jobs": [{"id": 5, "title": "Dev", "company_name": "X", "url": "https://remotive.com/5",
+                         "candidate_required_location": "", "description": "<p>Python &amp; SQL</p><li>Git</li>"}]}
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, json=payload, request=httpx.Request("GET", jobs.URL)))
+    job = jobs._fetch()[0]
+    assert job["description"] == "Python & SQL\nGit" and job["location"] == "Remote"
+
+
+# The tests below run the real server, so the agent starts the real MCP server.
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def start(extra_env):
+    port = free_port()
+    env = {**os.environ, "PORT": str(port), "LLM_API_KEY": "", **extra_env}
+    process = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)], cwd=ROOT, env=env)
+    client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60, trust_env=False)
+    for _ in range(100):
+        try:
+            client.get("/health")
+            return process, client
+        except httpx.ConnectError:
+            time.sleep(0.2)
+    process.kill()
+    raise RuntimeError("server did not start")
+
+
+def test_agent_through_mcp():
+    process, client = start({})
+    try:
+        cv_id, job_id = ids(client)
+        for message, tool in [("Does my CV fit this job?", "match_score"), ("Mujhe kya seekhna chahiye?", "skill_gap"),
+                              ("Review my CV", "review_cv"), ("python jobs dhoondo", "search_jobs")]:
+            r = client.post("/api/chat", json={"message": message, "cv_id": cv_id, "job_id": job_id}).json()
+            assert [t["tool"] for t in r["tools_used"]] == [tool] and r["tools_used"][0]["ok"], r
+    finally:
+        process.terminate()
+        process.wait()
+
+
+def test_agent_with_a_fake_llm():
+    """A stand-in for the model provider checks the tool-calling loop."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    seen = []
+
+    class Fake(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append(body)
+            last = body["messages"][-1]
+            if last["role"] == "tool":
+                message = {"role": "assistant", "content": f"Score {json.loads(last['content'])['score']}"}
+            else:
+                system = body["messages"][0]["content"].split("Current cv_id: ")[1]
+                args = {"cv_id": system.split(".")[0], "job_id": system.split("job_id: ")[1].split(".")[0]}
+                message = {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": "1", "type": "function", "function": {"name": "match_score", "arguments": json.dumps(args)}}]}
+            out = json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": "m",
+                              "choices": [{"index": 0, "finish_reason": "stop", "message": message}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    process, client = start({"LLM_API_KEY": "test", "LLM_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1", "NO_PROXY": "127.0.0.1"})
+    try:
+        cv_id, job_id = ids(client)
+        r = client.post("/api/chat", json={"message": "fit?", "cv_id": cv_id, "job_id": job_id}).json()
+        assert r["mode"] == "llm" and r["reply"].startswith("Score ") and r["tools_used"][0]["ok"], r
+        assert "sara@example.com" not in json.dumps(seen)  # the CV text never goes to the model
+    finally:
+        process.terminate()
+        process.wait()
+        server.shutdown()

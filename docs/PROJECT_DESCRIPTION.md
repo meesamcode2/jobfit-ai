@@ -1,0 +1,69 @@
+# JobFit AI: Project Description
+
+**GitHub repository:** [paste link]
+**Live website:** [paste link]
+**Submitted by:** [name and roll number]
+
+## Purpose
+
+Fresh graduates often apply for jobs without knowing whether their CV fits the advert or which skills are missing. JobFit AI compares a CV with a job advert, explains the result and suggests what to learn next. It also searches remote jobs and ranks them against the CV.
+
+## Features
+
+- **CV reading:** accepts PDF, DOCX, TXT or pasted text and finds skills in it.
+- **Match score:** gives a score from 0 to 100 with matched and missing skills. Required and optional skills are treated differently.
+- **Learning plan:** lists missing skills by priority, most with a link to learn from.
+- **CV quality check:** runs 8 checks, such as contact details, sections and results with numbers.
+- **Job search:** gets remote jobs from the Remotive API and ranks them by match score.
+- **AI assistant:** answers questions in chat and shows which MCP tools it used.
+
+## How it works
+
+1. The user adds a CV and a job advert on the website.
+2. The website calls the FastAPI backend, which reads the CV and calculates the score.
+3. When the user asks the assistant a question, the agent starts an MCP client and connects to the MCP server.
+4. The agent chooses a tool. The MCP tool calls a REST endpoint, and FastAPI returns JSON.
+5. The agent writes the answer from that data.
+
+## Required components
+
+| Component | Where it is in the project |
+|---|---|
+| MCP server and tools | `app/mcp_server.py`, with 6 tools |
+| MCP client and AI agent | `app/agent.py` |
+| FastAPI backend | `app/main.py` |
+| REST API integration | Each MCP tool calls a FastAPI endpoint |
+| API-based data exchange | JSON requests and responses, checked with Pydantic |
+| External services | Remotive jobs API and a language model API |
+| Machine learning | `app/ml.py`: TF-IDF, cosine similarity and Logistic Regression |
+
+## MCP tools
+
+| Tool | REST endpoint | What it does |
+|---|---|---|
+| `parse_cv` | `POST /api/cv/text` | Finds skills and likely job roles in a CV |
+| `add_job` | `POST /api/jobs` | Saves a job advert |
+| `match_score` | `POST /api/match` | Scores the CV against the job |
+| `skill_gap` | `POST /api/skill-gap` | Makes a learning plan |
+| `search_jobs` | `GET /api/jobs` | Searches and ranks remote jobs |
+| `review_cv` | `GET /api/cv/{cv_id}/review` | Checks CV quality |
+
+## Machine learning
+
+The score combines three parts: skill coverage (65%), TF-IDF text similarity (20%) and similarity of the predicted job roles (15%). A Logistic Regression classifier predicts the role from 10 job families.
+
+## Privacy
+
+CVs stay in server memory for up to one hour and are not saved to disk. The user can delete a CV at any time. The backend does not send the CV text to the language model; the model receives tool results such as skills and scores, plus whatever the user types in the chat.
+
+## Limitations
+
+- The role classifier is trained on synthetic text, so it needs real job adverts to become more accurate.
+- Only skills in the built-in dictionary are recognised.
+- The score does not check years of experience and is not the chance of being hired.
+- Scanned CVs are not supported because there is no OCR.
+- If live jobs are unavailable, the app shows sample jobs and labels them clearly.
+
+## Future work
+
+Train on real job adverts, add OCR and Urdu CV support, and include local Pakistani job sources.
