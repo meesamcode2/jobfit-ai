@@ -11,7 +11,7 @@
 <header>
   <p class="brand">JobFit <mark>AI</mark></p>
   <h1>See which parts of the job your CV already covers</h1>
-  <p class="lead">Add your CV and a job advert. You get a match score, the skills you are missing, and an assistant that can find jobs for you.</p>
+  <p class="lead">Add your CV and a job advert. You get a score, your spelling and formatting mistakes, and a fair idea of your chances.</p>
 </header>
 
 <main>
@@ -41,17 +41,35 @@
   <section id="result" aria-live="polite" aria-label="Result">
     <div class="empty" id="empty"><p>Your result will appear here.</p><p class="small">Skills you have look <mark>like this</mark>, and missing ones look <span class="miss">like this</span>.</p></div>
     <div id="filled" hidden>
+      <p class="label">Overall score</p>
       <p class="score"><strong id="score"></strong><span>/100</span></p>
       <div class="bar"><div id="bar"></div></div>
-      <h2 id="verdict"></h2>
+      <dl class="parts" id="parts"></dl>
       <p id="facts" class="small"></p>
+      <div class="chance" id="chance">
+        <h2>Chance of being shortlisted: <span id="level"></span></h2>
+        <ul id="reasons"></ul>
+        <p class="small" id="chanceNote"></p>
+      </div>
       <h3>Skills you have</h3><p id="have" class="chips"></p>
       <h3>Missing required skills</h3><p id="must" class="chips"></p>
       <div id="niceBox"><h3>Missing, but optional</h3><p id="nice" class="chips"></p></div>
       <details id="planBox"><summary>What to learn first</summary><ol id="plan"></ol></details>
-      <details><summary>CV quality check: <span id="reviewScore"></span></summary><ul id="review"></ul></details>
-      <p class="small" id="note"></p>
     </div>
+  </section>
+
+  <section class="wide" id="feedbackBox" aria-label="Feedback on your CV" hidden>
+    <h2>Feedback on your CV</h2>
+    <ul class="feedback" id="feedback"></ul>
+    <div class="checks">
+      <div><h3 id="formatTitle">Formatting</h3><ul id="formatting"></ul></div>
+      <div><h3 id="contentTitle">Content</h3><ul id="content"></ul></div>
+      <div><h3 id="spellTitle">Spelling</h3><ul id="spelling"></ul></div>
+    </div>
+    <h3>Your CV with the mistakes marked</h3>
+    <p class="small"><span class="bad">Spelling</span> and <span class="odd">formatting</span>. Hover over or tap a mark to see the fix.</p>
+    <p id="tip" class="tip" role="status">Nothing selected.</p>
+    <pre id="marked" tabindex="0" aria-label="CV text with mistakes marked"></pre>
   </section>
 
   <section class="chat" aria-label="Assistant">
@@ -61,6 +79,7 @@
     <div class="suggest" id="suggest">
       <button type="button" class="quiet">Does my CV fit this job?</button>
       <button type="button" class="quiet">What should I learn?</button>
+      <button type="button" class="quiet">What are my chances?</button>
       <button type="button" class="quiet">Review my CV</button>
       <button type="button" class="quiet">Find Python jobs for me</button>
     </div>

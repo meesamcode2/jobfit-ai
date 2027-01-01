@@ -1,6 +1,6 @@
 # JobFit AI
 
-Compares a CV with a job advert, shows missing skills and finds matching jobs. Built with FastAPI, the Model Context Protocol (MCP) and scikit-learn.
+Compares a CV with a job advert, marks the CV for content, formatting and spelling, estimates the chance of being shortlisted and finds matching jobs. Built with FastAPI, the Model Context Protocol (MCP) and scikit-learn.
 
 **Live website:** https://jobfit-ai-bgb9.onrender.com
 
@@ -9,7 +9,7 @@ Website ──> FastAPI REST API ──> CV reader, ML model, Remotive and Arbei
    │              ▲
    └─ /api/chat   │ HTTP
         │         │
-     AI agent ──> MCP client ──stdio──> MCP server (6 tools)
+     AI agent ──> MCP client ──stdio──> MCP server (7 tools)
         │
         └──> language model API (optional)
 ```

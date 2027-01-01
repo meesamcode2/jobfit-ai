@@ -46,3 +46,19 @@ li{margin:8px 0}a{color:var(--blue)}
 footer{padding-top:20px;padding-bottom:32px;color:var(--soft);font-size:.92rem}
 @media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}section{padding:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.wide{grid-column:1/-1}
+.label{margin:0 0 6px;color:var(--soft)}
+.parts{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 14px}.parts dt,.parts dd{margin:0}.parts dd{font-weight:600;font-variant-numeric:tabular-nums}.parts .sub{color:var(--soft);padding-left:16px;font-weight:400;font-size:.93rem}
+.chance{border:1px solid var(--line);border-left:8px solid #7b88a1;border-radius:8px;padding:16px 18px;margin:18px 0}
+.chance[data-level=High]{border-left-color:#1c7c4a}.chance[data-level=Medium]{border-left-color:#d99a00}.chance[data-level=Low]{border-left-color:var(--bad)}
+.chance h2{font-size:1.1rem;margin:0}.chance ul{margin:8px 0;padding-left:20px}.chance li{margin:4px 0}.chance p{margin:8px 0 0}
+.feedback{list-style:none;padding:0;margin:0;max-width:80ch}.feedback li{padding-left:74px;position:relative;margin:10px 0}
+.feedback b{position:absolute;left:0;font-size:.85rem;line-height:1.5rem}.good b{color:#1c7c4a}.fix b{color:var(--bad)}
+.checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}.checks ul{padding:0;list-style:none;margin:0;font-size:.95rem}
+.checks li{border-top:1px solid var(--line);padding:8px 0;margin:0}.checks .row{display:flex;justify-content:space-between;gap:10px}.checks .row span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}.checks .lost span:last-child{color:var(--bad);font-weight:600}.checks p{margin:2px 0 0}
+.bad{background:#fde3e0;text-decoration:underline wavy var(--bad);text-underline-offset:3px;padding:0 .15em}.odd{background:var(--mark);border-bottom:2px solid #b58900;padding:0 .15em}
+#marked{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:var(--page);border-radius:8px;padding:18px;max-height:520px;overflow:auto;margin:10px 0 0}
+#marked button{all:unset;cursor:pointer}#marked button:focus-visible{outline:3px solid var(--blue)}#marked .bad{background:#fde3e0;text-decoration:underline wavy var(--bad)}#marked .odd{background:var(--mark);border-bottom:2px solid #b58900}
+.tip{margin:8px 0;font-weight:600;min-height:1.5em}
+@media(max-width:800px){.checks{grid-template-columns:minmax(0,1fr);gap:4px}}
+.parts dd{text-align:right}

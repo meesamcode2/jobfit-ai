@@ -12,8 +12,11 @@ from fastapi.testclient import TestClient
 from sklearn.model_selection import cross_val_score
 
 from app import jobs, ml
+from app.cv import read_file
 from app.main import app
+from app.review import review
 from app.skills import find_skills, split_job_skills
+from app.spelling import find_mistakes, is_english
 
 ROOT = Path(__file__).resolve().parent.parent
 CV = """Sara Khan, sara@example.com, github.com/sara
@@ -73,6 +76,66 @@ def test_either_or_skills():
     job = "Requirements: FastAPI or Django, and Docker"
     assert ml.match(CV, ["FastAPI"], job)["missing_required"] == ["Docker"]
     assert ml.match(CV, ["Git"], job)["missing_required"] == ["FastAPI", "Django", "Docker"]
+
+
+BAD_CV = """Ali Raza
+ali@example.com | +92 300 1234567 | github.com/ali
+CNIC: 35202-1234567-1
+EDUCATION
+BS Computer Science, NUML Islamabad, 2022 - 2026
+Experience
+Web Developer, Softech Lahore, Jan 2025 - 06/2025
+• Developed a shop website using javascript and React
+- Responsable for the database managment
+• Worked with the the team on REST APIs
+Skills
+Python, FastAPI, React, MySQL, Git"""
+
+
+def test_review_finds_mistakes():
+    r = review(BAD_CV, {"kind": "text"})
+    assert [(m["word"], m["suggestion"]) for m in r["spelling"]] == [("Responsable", "Responsible"), ("managment", "management")]
+    assert r["parts"]["spelling"]["got"] == 12 and r["experience_years"] == 0.5
+    lost = {c["check"] for c in r["formatting"] + r["content"] if c["ok"] is False}
+    assert {"Headings look the same", "Same bullet symbol", "Same date format", "Technology names written correctly",
+            "Spacing and punctuation", "No private details"} <= lost
+    assert {BAD_CV[m["start"]:m["end"]] for m in r["marks"]} >= {"Responsable", "managment", "javascript", "the the", "EDUCATION"}
+
+
+def test_spelling_leaves_names_and_tech_alone():
+    text = """Muhammad Hamza Sheikh, Rawalpindi. Organised a hackathon at Comsats Wah. Fine-tuned a tokenizer, containerised microservices
+    and optimised PostgreSQL. Deployed on Kubernetes with Grafana and Nginx. Matriculation from Army Public School, Jhelum."""
+    assert is_english(text) and find_mistakes(text) == []
+    assert not is_english("Ich habe drei Jahre Berufserfahrung in der Softwareentwicklung und suche eine neue Herausforderung")
+
+
+def test_evaluate(api):
+    cv_id = api.post("/api/cv/text", json={"text": BAD_CV}).json()["cv_id"]
+    job = "Junior Developer\nRequirements:\n3+ years of experience\nPython, FastAPI, SQL, Git and Docker"
+    job_id = api.post("/api/jobs", json={"description": job}).json()["job_id"]
+    r = api.post("/api/evaluate", json={"cv_id": cv_id, "job_id": job_id}).json()
+    assert r["overall_score"] == round(0.7 * r["match"]["score"] + 0.3 * r["cv"]["cv_score"])
+    assert r["shortlist"]["level"] == "Low"  # 3 years asked, 6 months shown
+    assert "Docker" in r["shortlist"]["raise_it"][0]
+    told = " ".join(f["text"] for f in r["feedback"])
+    assert "Developed a shop website" in told and "Responsable → Responsible" in told
+    assert "ali@example.com" not in str(r) and "1234567" not in str(r)
+    h = api.get(f"/api/cv/{cv_id}/highlights").json()
+    assert h["text"] == BAD_CV and h["marks"]
+
+
+def test_docx_layout(tmp_path):
+    from docx import Document
+    from docx.shared import Pt
+    doc = Document()
+    for i, font in enumerate(["Arial", "Georgia", "Courier New"]):
+        run = doc.add_paragraph(style="List Bullet").add_run(f"Built project number {i} for the final year of the degree")
+        run.font.name, run.font.size = font, Pt(8)
+    doc.save(tmp_path / "a.docx")
+    text, layout = read_file("a.docx", (tmp_path / "a.docx").read_bytes())
+    assert text.startswith("• Built") and len(layout["fonts"]) == 3 and layout["body_size"] == 8
+    lost = {c["check"] for c in review(text, layout)["formatting"] if c["ok"] is False}
+    assert {"One or two fonts", "Readable text size"} <= lost
 
 
 def test_files_and_errors(api):
@@ -170,7 +233,7 @@ def test_agent_through_mcp():
     try:
         cv_id, job_id = ids(client)
         for message, tool in [("Does my CV fit this job?", "match_score"), ("Mujhe kya seekhna chahiye?", "skill_gap"),
-                              ("Review my CV", "review_cv"), ("python jobs dhoondo", "search_jobs")]:
+                              ("Review my CV", "review_cv"), ("What are my chances?", "evaluate_application"), ("python jobs dhoondo", "search_jobs")]:
             r = client.post("/api/chat", json={"message": message, "cv_id": cv_id, "job_id": job_id}).json()
             assert [t["tool"] for t in r["tools_used"]] == [tool] and r["tools_used"][0]["ok"], r
     finally:

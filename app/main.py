@@ -11,13 +11,14 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 
-from . import agent, cv, jobs, ml  # noqa: E402  (after load_dotenv)
+from . import advice, agent, cv, jobs, ml  # noqa: E402  (after load_dotenv)
+from .review import review  # noqa: E402
 from .store import TTLStore  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_UPLOAD = 3 * 1024 * 1024
 
-app = FastAPI(title="JobFit AI", version="1.0.0", description="Compares a CV with job adverts. Used by the website and by the MCP server.")
+app = FastAPI(title="JobFit AI", version="2.0.0", description="Compares a CV with job adverts. Used by the website and by the MCP server.")
 cvs = TTLStore("cv")
 custom_jobs = TTLStore("job")
 _chat_times: deque[float] = deque()
@@ -63,9 +64,15 @@ def get_job(job_id: str) -> dict:
     return item
 
 
-def save_cv(text: str) -> dict:
+def save_cv(text: str, layout: dict) -> dict:
     data = cv.profile(text)
-    return {"cv_id": cvs.add({"text": text, **data}), **data}
+    return {"cv_id": cvs.add({"text": text, "layout": layout, **data}), **data}
+
+
+def get_review(person: dict) -> dict:
+    if "review" not in person:
+        person["review"] = review(person["text"], person["layout"])
+    return person["review"]
 
 
 @app.get("/health")
@@ -79,7 +86,7 @@ def upload_cv(file: UploadFile = File(...)):
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "The file is larger than 3 MB.")
     try:
-        return save_cv(cv.extract_text(file.filename or "", data))
+        return save_cv(*cv.read_file(file.filename or "", data))
     except cv.CVError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -87,14 +94,22 @@ def upload_cv(file: UploadFile = File(...)):
 @app.post("/api/cv/text", tags=["CV"])
 def add_cv_text(body: CVText):
     try:
-        return save_cv(cv.check_text(body.text))
+        return save_cv(cv.check_text(body.text), {"kind": "text"})
     except cv.CVError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @app.get("/api/cv/{cv_id}/review", tags=["CV"])
 def review_cv(cv_id: str):
-    return cv.review(get_cv(cv_id)["text"])
+    """Marks out of 100 for content, formatting and spelling, with the mistakes found."""
+    return {k: v for k, v in get_review(get_cv(cv_id)).items() if k != "marks"}
+
+
+@app.get("/api/cv/{cv_id}/highlights", tags=["CV"])
+def highlights(cv_id: str):
+    """The CV text and the places in it to highlight. Used by the website only."""
+    person = get_cv(cv_id)
+    return {"text": person["text"], "marks": get_review(person)["marks"]}
 
 
 @app.delete("/api/cv/{cv_id}", tags=["CV"], status_code=204)
@@ -138,6 +153,13 @@ def match_score(body: Pair):
 def skill_gap(body: Pair):
     result = match_score(body)
     return {"job_title": result["job_title"], "score": result["score"], "plan": ml.skill_gap(result)}
+
+
+@app.post("/api/evaluate", tags=["Matching"])
+def evaluate(body: Pair):
+    """Overall score, CV marks, shortlist estimate and feedback for one application."""
+    person, job = get_cv(body.cv_id), get_job(body.job_id)
+    return advice.evaluate(person, job, get_review(person))
 
 
 @app.post("/api/chat", tags=["Agent"])

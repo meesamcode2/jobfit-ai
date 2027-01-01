@@ -78,7 +78,8 @@ def _text_similarity(a: str, b: str) -> float:
 
 
 def required_years(text: str) -> int | None:
-    found = re.findall(r"(\d{1,2})\s*(?:\+|-\s*\d{1,2}|to\s*\d{1,2})?\s*years?", text, re.I)
+    span = r"(\d{1,2})\s*(?:\+|(?:-|–|to)\s*\d{1,2}\+?)?\s*years?"
+    found = re.findall(rf"{span}[^.\n]{{0,50}}experience", text, re.I) + re.findall(rf"experience[^.\n]{{0,30}}?{span}", text, re.I)
     values = [int(v) for v in found if int(v) <= 20]
     return max(values) if values else None
 
@@ -112,6 +113,7 @@ def match(cv_text: str, cv_skills: list[str], job_text: str) -> dict:
             "role_similarity": round(100 * role_part),
         },
         "matched_skills": [s for s in required + nice if s in known],
+        "matched_required": sum(s in known for s in required),
         "missing_required": [s for s in required if s not in known],
         "missing_nice_to_have": [s for s in nice if s not in known],
         "job_role": predict_role(job_text, 1)[0]["role"],

@@ -28,6 +28,14 @@ async def call(method: str, path: str, **kwargs) -> dict:
     return response.json()
 
 
+def only_problems(cv: dict) -> dict:
+    """Drop the checks that were passed, so the language model reads less."""
+    for part in ("content", "formatting"):
+        if part in cv:
+            cv[part] = [{"check": c["check"], "got": c["got"], "points": c["points"], "tip": c["tip"]} for c in cv[part] if c["tip"]]
+    return cv
+
+
 @mcp.tool()
 async def parse_cv(cv_text: str) -> dict:
     """Read the text of a CV. Returns a cv_id, the skills found and the likely job roles."""
@@ -63,9 +71,19 @@ async def search_jobs(query: str, cv_id: str = "", limit: int = 5) -> dict:
 
 
 @mcp.tool()
+async def evaluate_application(cv_id: str, job_id: str) -> dict:
+    """Overall result for one CV and one job: overall score, CV marks, shortlist chance (Low, Medium, High) with reasons, and personal feedback.
+    Use it for questions about the chance of being hired or shortlisted, or for feedback on a CV for this job."""
+    result = await call("POST", "/api/evaluate", json={"cv_id": cv_id, "job_id": job_id})
+    if "cv" in result:
+        only_problems(result["cv"])
+    return result
+
+
+@mcp.tool()
 async def review_cv(cv_id: str) -> dict:
-    """Check the quality of a CV: contact details, sections, numbers, length. Returns tips."""
-    return await call("GET", f"/api/cv/{cv_id}/review")
+    """Mark a CV out of 100 for content, formatting and spelling, with the mistakes found and tips."""
+    return only_problems(await call("GET", f"/api/cv/{cv_id}/review"))
 
 
 if __name__ == "__main__":

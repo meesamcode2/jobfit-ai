@@ -4,12 +4,24 @@ const state = { cvId: null, cvKey: null, jobId: null, jobKey: null, history: [] 
 
 const EXAMPLE_CV = `Sara Khan (example person)
 sara@example.com | +92 300 0000000 | github.com/example
-Education: BS Computer Science, final semester
-Skills: Python, FastAPI, JavaScript, React, HTML, CSS, MySQL, Git
-Projects: Built a booking website with React and FastAPI, tested by 50 users.
-Trained a machine learning model with Pandas to predict exam results.`;
+
+Education
+BS Computer Science, final semester, Example Universty
+
+Experience
+Web Developer Intern, Example Company, June 2026 - 08/2026
+• Developed web pages with React and javascript
+- Responsable for testing the booking form
+
+Projects
+• Built a booking website with React and FastAPI, tested by 50 users
+• Trained a machine learning model with Pandas to predict exam results
+
+SKILLS
+Python, FastAPI, JavaScript, React, HTML, CSS, MySQL, Git`;
 const EXAMPLE_JOB = `Junior Python Backend Developer
 Requirements:
+1+ years of experience
 Python and FastAPI or Django
 REST APIs, SQL and Git
 Docker
@@ -75,14 +87,60 @@ function chips(id, items, tag, emptyText) {
   $(id).replaceChildren(...(items.length ? items.map((s) => el(tag, s, tag === "span" ? "miss" : "")) : [el("span", emptyText, "small")]));
 }
 
-function show(match, gap, review) {
-  $("empty").hidden = true; $("filled").hidden = false;
-  $("score").textContent = match.score; $("bar").style.width = `${match.score}%`;
-  $("verdict").textContent = match.verdict;
+const num = (n) => (Number.isInteger(n) ? n : n.toFixed(1));
+
+function checkList(id, title, name, part, checks) {
+  $(title).textContent = part.got === null ? name : `${name}: ${num(part.got)}/${part.of}`;
+  $(id).replaceChildren(...checks.map((c) => {
+    const li = el("li", null, c.ok === false ? "lost" : ""), row = el("div", null, "row");
+    row.append(el("span", c.check), el("span", c.got === null ? "not checked" : `${num(c.got)}/${c.points}`));
+    li.append(row);
+    if (c.tip) li.append(el("p", c.tip, "small"));
+    return li;
+  }));
+}
+
+function showMarked(data) {
+  const box = $("marked");
+  box.replaceChildren();
+  let at = 0;
+  for (const m of data.marks) {
+    box.append(data.text.slice(at, m.start));
+    const b = el("button", data.text.slice(m.start, m.end), m.kind === "spelling" ? "bad" : "odd");
+    b.type = "button"; b.title = m.tip;
+    b.setAttribute("aria-label", `${data.text.slice(m.start, m.end)}: ${m.tip}`);
+    const tell = () => { $("tip").textContent = `“${data.text.slice(m.start, m.end).trim() || "space"}”: ${m.tip}`; };
+    b.addEventListener("click", tell); b.addEventListener("mouseenter", tell); b.addEventListener("focus", tell);
+    box.append(b);
+    at = m.end;
+  }
+  box.append(data.text.slice(at));
+  $("tip").textContent = data.marks.length ? `${data.marks.length} places marked.` : "No mistakes were found to mark.";
+}
+
+function show(result, gap, highlights) {
+  const match = result.match, cv = result.cv;
+  $("empty").hidden = true; $("filled").hidden = false; $("feedbackBox").hidden = false;
+  $("score").textContent = result.overall_score; $("bar").style.width = `${result.overall_score}%`;
+  const rows = [["Job match (70% of the score)", match.score, 100, ""], ["Your CV itself (30%)", cv.cv_score, 100, ""],
+    ...["content", "formatting", "spelling"].map((k) => [k[0].toUpperCase() + k.slice(1), cv.parts[k].got, cv.parts[k].of, "sub"])];
+  $("parts").replaceChildren(...rows.flatMap(([name, got, of, c]) => [el("dt", name, c), el("dd", got === null ? "not checked" : `${num(got)}/${of}`, c)]));
   const facts = [`This looks like a ${match.job_role} job.`];
-  if (match.years_mentioned_in_job) facts.push(`The advert mentions ${match.years_mentioned_in_job} years; the score does not check experience.`);
   if (match.confidence === "low") facts.push("Few known skills were found in the advert, so treat this score as a rough guess.");
   $("facts").textContent = facts.join(" ");
+  const chance = result.shortlist;
+  $("chance").dataset.level = chance.level; $("level").textContent = chance.level;
+  $("reasons").replaceChildren(...[...chance.reasons, ...chance.raise_it].map((r) => el("li", r)));
+  $("chanceNote").textContent = chance.note;
+  $("feedback").replaceChildren(...result.feedback.map((f) => { const li = el("li", null, f.kind); li.append(el("b", f.kind === "good" ? "Good" : "To fix"), f.text); return li; }));
+  checkList("formatting", "formatTitle", "Formatting", cv.parts.formatting, cv.formatting);
+  checkList("content", "contentTitle", "Content", cv.parts.content, cv.content);
+  const spell = cv.parts.spelling;
+  $("spellTitle").textContent = spell.got === null ? "Spelling" : `Spelling: ${spell.got}/${spell.of}`;
+  $("spelling").replaceChildren(...(!cv.spelling_checked ? [el("li", "Not checked. Spelling is only checked for English CVs.")]
+    : cv.spelling.length ? cv.spelling.map((m) => { const li = el("li"); li.append(el("span", m.word, "bad"), ` → ${m.suggestion}${m.count > 1 ? ` (${m.count} times)` : ""}`); return li; })
+    : [el("li", "No likely mistakes found.")]));
+  showMarked(highlights);
   chips("have", match.matched_skills, "mark", "None of the skills in this advert were found in your CV.");
   chips("must", match.missing_required, "span", "Nothing missing.");
   chips("nice", match.missing_nice_to_have, "span", "");
@@ -93,20 +151,17 @@ function show(match, gap, review) {
     if (p.learn_from) { const a = el("a", "Start learning"); a.href = p.learn_from; a.target = "_blank"; a.rel = "noopener"; li.append(a); }
     return li;
   }));
-  $("reviewScore").textContent = `${review.passed} of ${review.total} passed`;
-  $("review").replaceChildren(...review.checks.map((c) => el("li", `${c.ok ? "Done" : "To fix"}: ${c.check}.${c.tip ? " " + c.tip : ""}`)));
-  $("note").textContent = match.note;
 }
 
 $("compare").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("error").hidden = true; $("go").disabled = true; $("go").textContent = "Comparing…";
   try {
-    const [match, gap, review] = await withRetry(true, () => {
+    const [result, gap, highlights] = await withRetry(true, () => {
       const pair = { cv_id: state.cvId, job_id: state.jobId };
-      return Promise.all([post("/api/match", pair), post("/api/skill-gap", pair), api(`/api/cv/${state.cvId}/review`)]);
+      return Promise.all([post("/api/evaluate", pair), post("/api/skill-gap", pair), api(`/api/cv/${state.cvId}/highlights`)]);
     });
-    show(match, gap, review);
+    show(result, gap, highlights);
     if (innerWidth <= 800) $("result").scrollIntoView();
   } catch (error) { $("error").textContent = error.message; $("error").hidden = false; }
   $("go").disabled = false; $("go").textContent = "Compare CV and job";
@@ -118,7 +173,7 @@ $("forget").addEventListener("click", async () => {
   try { await api(`/api/cv/${state.cvId}`, { method: "DELETE" }); }
   catch (error) { $("error").textContent = error.message; $("error").hidden = false; return; }
   forgetIds(); state.history = []; $("cv").value = ""; $("file").value = "";
-  $("log").replaceChildren(); $("filled").hidden = true; $("empty").hidden = false;
+  $("log").replaceChildren(); $("filled").hidden = $("feedbackBox").hidden = true; $("marked").replaceChildren(); $("empty").hidden = false;
 });
 
 function addMessage(text, mine, tools) {

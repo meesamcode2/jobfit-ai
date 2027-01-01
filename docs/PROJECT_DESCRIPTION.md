@@ -12,7 +12,9 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 - **CV reading:** accepts PDF, DOCX, TXT or pasted text and finds skills in it.
 - **Match score:** gives a score from 0 to 100 with matched and missing skills. Required and optional skills are treated differently.
 - **Learning plan:** lists missing skills by priority, most with a link to learn from.
-- **CV quality check:** runs 8 checks, such as contact details, sections and results with numbers.
+- **CV marks:** gives the CV a mark out of 100 for content (50), formatting (30) and spelling (20), and highlights the mistakes in the text.
+- **Shortlist estimate:** says whether the chance of being shortlisted is low, medium or high, with the reasons.
+- **Personal feedback:** quotes lines from the user's own CV and says what to change.
 - **Job search:** gets live jobs from the Remotive and Arbeitnow APIs and ranks them by match score.
 - **AI assistant:** answers questions in chat and shows which MCP tools it used.
 
@@ -28,7 +30,7 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 
 | Component | Where it is in the project |
 |---|---|
-| MCP server and tools | `app/mcp_server.py`, with 6 tools |
+| MCP server and tools | `app/mcp_server.py`, with 7 tools |
 | MCP client and AI agent | `app/agent.py` |
 | FastAPI backend | `app/main.py` |
 | REST API integration | Each MCP tool calls a FastAPI endpoint |
@@ -45,21 +47,24 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 | `match_score` | `POST /api/match` | Scores the CV against the job |
 | `skill_gap` | `POST /api/skill-gap` | Makes a learning plan |
 | `search_jobs` | `GET /api/jobs` | Searches and ranks live jobs |
-| `review_cv` | `GET /api/cv/{cv_id}/review` | Checks CV quality |
+| `evaluate_application` | `POST /api/evaluate` | Overall score, shortlist estimate and feedback |
+| `review_cv` | `GET /api/cv/{cv_id}/review` | Marks content, formatting and spelling |
 
 ## Machine learning
 
-The score combines three parts: skill coverage (65%), TF-IDF text similarity (20%) and similarity of the predicted job roles (15%). A Logistic Regression classifier predicts the role from 10 job families.
+The overall score is 70% job match and 30% CV marks. The job match combines three parts: skill coverage (65%), TF-IDF text similarity (20%) and similarity of the predicted job roles (15%). A Logistic Regression classifier predicts the role from 10 job families.
 
 ## Privacy
 
-CVs stay in server memory for up to one hour and are not saved to disk. The user can delete a CV at any time. The backend does not send the CV text to the language model; the model receives tool results such as skills and scores, plus whatever the user types in the chat.
+CVs stay in server memory for up to one hour and are not saved to disk. The user can delete a CV at any time. The backend does not send the CV text to the language model; the model receives tool results such as skills, scores, misspelled words and short lines from the CV with contact details removed, plus whatever the user types in the chat.
 
 ## Limitations
 
 - The role classifier is trained on synthetic text, so it needs real job adverts to become more accurate.
 - Only skills in the built-in dictionary are recognised.
-- The score does not check years of experience and is not the chance of being hired.
+- The shortlist estimate is a set of rules, not a prediction from real hiring data. It cannot know the real chance of being hired.
+- Spelling is only checked in English, and unusual words can be missed or wrongly marked.
+- Fonts and sizes can only be checked in PDF and Word files.
 - Scanned CVs are not supported because there is no OCR.
 - If live jobs are unavailable, the app shows sample jobs and labels them clearly.
 
