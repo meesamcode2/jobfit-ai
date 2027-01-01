@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -267,8 +268,8 @@ def test_agent_with_a_fake_llm():
             elif "Write the same answer again" in last["content"]:
                 message = {"role": "assistant", "content": "Aapki CV ka score theek hai"}
             else:
-                system = body["messages"][0]["content"].split("Current cv_id: ")[1]
-                args = {"cv_id": system.split(".")[0], "job_id": system.split("job_id: ")[1].split(".")[0]}
+                system = body["messages"][0]["content"]
+                args = {name: re.search(rf"{name}=(\S+)", system).group(1) for name in ("cv_id", "job_id")}
                 message = {"role": "assistant", "content": None, "tool_calls": [
                     {"id": "1", "type": "function", "function": {"name": "match_score", "arguments": json.dumps(args)}}]}
             out = json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": "m",
@@ -289,6 +290,7 @@ def test_agent_with_a_fake_llm():
         cv_id, job_id = ids(client)
         r = client.post("/api/chat", json={"message": "Kya meri CV theek hai?", "cv_id": cv_id, "job_id": job_id}).json()
         assert r["mode"] == "llm" and r["reply"] == "Aapki CV ka score theek hai" and r["tools_used"][0]["ok"], r
+        assert seen[0]["tool_choice"] == "required" and seen[1]["tool_choice"] == "auto"
         assert "sara@example.com" not in json.dumps(seen)  # the CV text never goes to the model
     finally:
         process.terminate()
