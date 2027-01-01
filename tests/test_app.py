@@ -163,12 +163,21 @@ def test_invented_facts_are_rejected(monkeypatch):
     assert not writer.supported("Built a site with React and Docker", "Built a site with React")
 
 
-def test_letter_warns_and_hides_contact(monkeypatch):
-    with_model(monkeypatch, "Dear team, I know Docker and raised sales by 40%.")
+def test_letter_is_fact_checked_and_hides_contact(monkeypatch):
+    sent = []
+
+    async def ask(system, user):
+        sent.append(user)
+        if "fact checker" in system:
+            return '[{"sentence": "I led a team of designers.", "problem": "no team in CV"}, {"sentence": "Not in the letter.", "problem": "x"}]'
+        return "Dear team, I know Docker and raised sales by 40%. I led a team of designers."
+    monkeypatch.setattr(writer, "enabled", lambda: True)
+    monkeypatch.setattr(writer, "_ask", ask)
     r = asyncio.run(writer.cover_letter(person(BAD_CV), JOB_DICT))
-    assert r["mode"] == "ai" and "Docker" in r["warnings"][0] and "40" in r["warnings"][1]
+    assert r["mode"] == "ai" and len(r["warnings"]) == 3
+    assert "Docker" in r["warnings"][0] and "40" in r["warnings"][1] and "led a team" in r["warnings"][2]
     for private in ("Ali Raza", "ali@example.com", "1234567", "github.com"):
-        assert private not in with_model.sent
+        assert private not in "".join(sent)
 
 
 def test_writing_falls_back_to_rules(monkeypatch):

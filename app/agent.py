@@ -59,7 +59,7 @@ def is_roman_urdu(text: str) -> bool:
 def _wrong_language(reply: str, latin: bool, roman: bool) -> bool:
     if latin and _URDU_SCRIPT.search(reply):
         return True
-    return roman and len(_ROMAN_URDU_WORD.findall(reply)) < 0.08 * len(reply.split())
+    return roman and len(_ROMAN_URDU_WORD.findall(reply)) < 0.15 * len(reply.split())
 
 
 def llm_enabled() -> bool:

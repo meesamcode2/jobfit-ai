@@ -121,7 +121,8 @@ async def improve_lines(person: dict, job: dict) -> dict:
         try:
             text = await _ask(
                 "Rewrite each CV line so it starts with a strong past-tense verb, is clear, and is at most 28 words. Keep every fact. "
-                "If a line has no measurable result, end it with a short placeholder in square brackets saying which number to add, such as [number of users]. "
+                "If a line has no measurable result, add one as a natural phrase with a placeholder in square brackets, such as 'used by [number] people' or "
+                "'reaching [accuracy]% accuracy'. Correct spelling. "
                 "Do not add any tool that is not in that line. Answer only with a JSON list: [{\"n\": 1, \"better\": \"...\"}]",
                 f"Job title: {job['title']}\n\nCV lines:\n{numbered}")
             answers = {int(a["n"]): str(a["better"]).strip() for a in _json_list(text) if "n" in a and "better" in a}
@@ -130,7 +131,7 @@ async def improve_lines(person: dict, job: dict) -> dict:
             log.warning("improve_lines used rules: %s", type(exc).__name__)
     result = []
     for i, line in enumerate(lines, 1):
-        new = answers.get(i, "")
+        new = fix_words(answers.get(i, ""))
         by_ai = bool(new) and supported(new, line)
         result.append({"original": line, "better": new if by_ai else _by_rule(line), "by": "ai" if by_ai else "rules"})
     return {"mode": mode, "lines": result, "note": "Replace every [placeholder] with a true number, or delete it. Never guess."}
@@ -139,13 +140,26 @@ async def improve_lines(person: dict, job: dict) -> dict:
 def check_letter(letter: str, person: dict, job: dict) -> list[str]:
     """Warnings about claims that the CV does not support."""
     warnings = []
-    unknown = sorted(set(find_skills(letter)) - expand(find_skills(person["text"])))
+    unknown = sorted(set(find_skills(letter)) - expand(find_skills(person["text"])) - {"Communication", "Teamwork"})
     if unknown:
         warnings.append(f"The letter mentions {', '.join(unknown)}, which your CV does not. Make sure it does not claim that you know it.")
     numbers = _numbers(letter) - _numbers(person["text"]) - _numbers(job["description"]) - _numbers(job["title"])
     if numbers:
         warnings.append(f"Check these numbers, they are not in your CV: {', '.join(sorted(numbers))}.")
     return warnings
+
+
+async def _unsupported_sentences(letter: str, person: dict, job: dict) -> list[str]:
+    """Ask the model, as a strict checker, which sentences go beyond the CV and the advert."""
+    text = await _ask(
+        "You are a strict fact checker. Compare the LETTER with the CV and the ADVERT. List every sentence that states something about the person's work, "
+        "or about the company, that is not written there. Combining two separate facts into a new one counts, for example saying that a listed tool was used "
+        "in a project when the CV does not say so. Wishes, interest and politeness are fine. Copy each sentence exactly and say in at most 12 words what is "
+        "not supported. Answer only with a JSON list, which may be empty: [{\"sentence\": \"...\", \"problem\": \"...\"}]",
+        f"CV:\n{without_contact(person['text'])}\n\nADVERT:\n{job['description'][:3000]}\n\nLETTER:\n{letter}")
+    flat = " ".join(letter.split())
+    return [f"Not in your CV or the advert: “{s}” ({str(i.get('problem', '')).strip().rstrip('.')})."
+            for i in _json_list(text) if (s := " ".join(str(i.get("sentence", "")).split())) and s in flat][:8]
 
 
 def _letter_by_rule(person: dict, job: dict, match: dict, company: str) -> str:
@@ -168,8 +182,9 @@ async def cover_letter(person: dict, job: dict, company: str = "") -> dict:
         missing = ", ".join(match["missing_required"]) or "none"
         try:
             letter = await _ask(
-                "Write a cover letter of 150 to 220 words for this person and job. Plain text, no headings, no subject line. Be specific: use one or two real "
-                "projects or jobs from the CV. Avoid clichés such as 'I am writing to express my interest'. Do not claim any skill from the missing list; "
+                "Write a cover letter of 110 to 180 words for this person and job. Plain text, no headings, no subject line. Be specific: use one or two real "
+                "projects or jobs from the CV, and describe them only as far as the CV does: do not add what the person designed, tested or integrated unless the CV "
+                "says it. Say nothing about the company's products, size or technology beyond the advert. A short letter is better than an invented one. Avoid clichés such as 'I am writing to express my interest'. Do not claim any skill from the missing list; "
                 "you may say once that the person is keen to learn one. Start with 'Dear ... team,' and end with 'Kind regards,' and '[Your name]'. "
                 "Where a reason for wanting this company is needed but unknown, put [your reason] in square brackets.",
                 f"Company: {company or 'unknown'}\nJob title: {job['title']}\nMissing skills: {missing}\n\nADVERT:\n{job['description'][:4000]}\n\nCV:\n{without_contact(person['text'])}")
@@ -177,7 +192,14 @@ async def cover_letter(person: dict, job: dict, company: str = "") -> dict:
         except Exception as exc:
             log.warning("cover_letter used rules: %s", type(exc).__name__)
     letter = letter.replace("**", "") or _letter_by_rule(person, job, match, company)
-    return {"mode": mode, "letter": letter, "warnings": check_letter(letter, person, job)}
+    warnings = check_letter(letter, person, job)
+    if mode == "ai":
+        try:
+            warnings += await _unsupported_sentences(letter, person, job)
+        except Exception as exc:
+            log.warning("letter was not fact-checked: %s", type(exc).__name__)
+            warnings.append("The automatic fact check did not run. Compare every sentence with your CV before you send this.")
+    return {"mode": mode, "letter": letter, "warnings": warnings}
 
 
 def _questions_by_rule(person: dict, match: dict) -> list[dict]:
