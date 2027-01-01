@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sklearn.model_selection import cross_val_score
 
 from app import jobs, ml
+from app.agent import _wrong_language, is_roman_urdu
 from app.cv import read_file
 from app.main import app
 from app.review import review
@@ -107,6 +108,15 @@ def test_spelling_leaves_names_and_tech_alone():
     and optimised PostgreSQL. Deployed on Kubernetes with Grafana and Nginx. Matriculation from Army Public School, Jhelum."""
     assert is_english(text) and find_mistakes(text) == []
     assert not is_english("Ich habe drei Jahre Berufserfahrung in der Softwareentwicklung und suche eine neue Herausforderung")
+
+
+def test_language_choice():
+    for text in ("Meri CV par mujhe hire hone ke kitne chances hain?", "Mere liye React jobs dhoondo", "Mujhe kya seekhna chahiye?"):
+        assert is_roman_urdu(text), text
+    for text in ("Does my CV fit this job?", "Find Python jobs for me", "What should I learn?", "Review my CV", "Par for the course"):
+        assert not is_roman_urdu(text), text
+    assert _wrong_language("Your CV scores 62 out of 100 and the shortlist level is Medium for this job.", True, True)
+    assert not _wrong_language("Aapki CV ka score 62 hai aur Docker nahi hai, pehle ye seekhein.", True, True)
 
 
 def test_evaluate(api):
@@ -254,8 +264,8 @@ def test_agent_with_a_fake_llm():
             last = body["messages"][-1]
             if last["role"] == "tool":
                 message = {"role": "assistant", "content": f"اسکور {json.loads(last['content'])['score']}"}  # wrong script
-            elif "Latin letters only" in last["content"]:
-                message = {"role": "assistant", "content": "Score theek hai"}
+            elif "Write the same answer again" in last["content"]:
+                message = {"role": "assistant", "content": "Aapki CV ka score theek hai"}
             else:
                 system = body["messages"][0]["content"].split("Current cv_id: ")[1]
                 args = {"cv_id": system.split(".")[0], "job_id": system.split("job_id: ")[1].split(".")[0]}
@@ -277,8 +287,8 @@ def test_agent_with_a_fake_llm():
     process, client = start({"LLM_API_KEY": "test", "LLM_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1", "NO_PROXY": "127.0.0.1"})
     try:
         cv_id, job_id = ids(client)
-        r = client.post("/api/chat", json={"message": "fit?", "cv_id": cv_id, "job_id": job_id}).json()
-        assert r["mode"] == "llm" and r["reply"] == "Score theek hai" and r["tools_used"][0]["ok"], r
+        r = client.post("/api/chat", json={"message": "Kya meri CV theek hai?", "cv_id": cv_id, "job_id": job_id}).json()
+        assert r["mode"] == "llm" and r["reply"] == "Aapki CV ka score theek hai" and r["tools_used"][0]["ok"], r
         assert "sara@example.com" not in json.dumps(seen)  # the CV text never goes to the model
     finally:
         process.terminate()

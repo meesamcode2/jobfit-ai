@@ -155,7 +155,7 @@ def formatting_checks(text: str, layout: dict) -> list[dict]:
         checks.append(_check("Same date format", 3, None, ""))
     else:
         odd = [m for ms in sorted(styles.values(), key=len)[:-1] for m in ms]
-        checks.append(_check("Same date format", 3, not odd, f"Dates are written in {len(styles)} ways ({', '.join(styles)}). Pick one.", _spans(odd, "Different date format")))
+        checks.append(_check("Same date format", 3, not odd, f"Dates are written in {len(styles)} ways: {', '.join(hits[0].group() for hits in styles.values())}. Pick one.", _spans(odd, "Different date format")))
 
     wrong = [(m, b) for b in BRANDS for m in re.finditer(rf"(?<![\w./@-]){b}(?![\w./@-]|\.\w)", text, re.I) if m.group() != b and not m.group().isupper()
              and not (b == "React" and re.match(r"\s+(?:to|quickly|fast)\b", text[m.end() :]))]
