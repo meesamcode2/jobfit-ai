@@ -13,6 +13,7 @@ import time
 import httpx
 
 from .sample_jobs import SAMPLE_JOBS
+from .skills import PATTERNS
 
 REMOTIVE_URL = "https://remotive.com/api/remote-jobs"
 ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"
@@ -92,16 +93,17 @@ def find(job_id: str) -> dict | None:
     return next((j for j in [*all_jobs()[0], *SAMPLE_JOBS] if j["job_id"] == job_id), None)
 
 
-def search(query: str) -> tuple[list[dict], str]:
-    """Jobs that contain any query word, best keyword hits first."""
-    jobs, source = all_jobs()
+def _patterns(query: str) -> list[re.Pattern]:
     words = {w.strip(".") for w in re.findall(r"[\w+#.]+", query.lower())} - {""}
-    if not words:
-        return jobs, source
-    patterns = [re.compile(rf"(?<!\w){re.escape(w)}(?!\w)", re.I) for w in words]
+    skills = {name.lower(): rx for name, rx in PATTERNS.items()}  # "react" the library, not the verb
+    return [skills.get(w) or re.compile(rf"(?<!\w){re.escape(w)}(?!\w)", re.I) for w in words]
 
-    def hits(job: dict) -> int:
-        return sum(3 * bool(p.search(job["title"])) + bool(p.search(job["description"])) for p in patterns)
 
-    scored = [(hits(j), j) for j in jobs]
-    return [j for h, j in sorted(scored, key=lambda x: -x[0]) if h], source
+def search(query: str) -> tuple[list[tuple[int, dict]], str]:
+    """Return ([(keyword hits, job)], source), best keyword hits first."""
+    jobs, source = all_jobs()
+    patterns = _patterns(query)
+    if not patterns:
+        return [(0, j) for j in jobs], source
+    scored = [(sum(3 * bool(p.search(j["title"])) + bool(p.search(j["description"])) for p in patterns), j) for j in jobs]
+    return sorted([x for x in scored if x[0]], key=lambda x: -x[0]), source

@@ -86,5 +86,23 @@ async def review_cv(cv_id: str) -> dict:
     return only_problems(await call("GET", f"/api/cv/{cv_id}/review"))
 
 
+@mcp.tool()
+async def improve_cv_lines(cv_id: str, job_id: str) -> dict:
+    """Rewrite weak lines of a CV. Lines with invented numbers or tools are rejected; [placeholders] are for the person to fill in."""
+    return await call("POST", "/api/improve-lines", json={"cv_id": cv_id, "job_id": job_id})
+
+
+@mcp.tool()
+async def write_cover_letter(cv_id: str, job_id: str, company: str = "") -> dict:
+    """Draft a cover letter from the facts in a CV, with warnings about unsupported claims."""
+    return await call("POST", "/api/cover-letter", json={"cv_id": cv_id, "job_id": job_id, "company": company})
+
+
+@mcp.tool()
+async def interview_questions(cv_id: str, job_id: str) -> dict:
+    """List interview questions to prepare for this CV and job, each with a reason and a tip."""
+    return await call("POST", "/api/interview", json={"cv_id": cv_id, "job_id": job_id})
+
+
 if __name__ == "__main__":
     mcp.run()  # stdio transport

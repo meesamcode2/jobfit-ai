@@ -3,95 +3,158 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JobFit AI</title>
-<meta name="description" content="Compare your CV with a job advert, see missing skills and find matching jobs.">
+<title>JobFit AI: check your CV against a job before you apply</title>
+<meta name="description" content="Score your CV against a job advert, fix spelling and formatting, improve weak lines, draft a cover letter and prepare for the interview.">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header>
   <p class="brand">JobFit <mark>AI</mark></p>
-  <h1>See which parts of the job your CV already covers</h1>
-  <p class="lead">Add your CV and a job advert. You get a score, your spelling and formatting mistakes, and a fair idea of your chances.</p>
+  <h1>Check your CV against the job before you apply</h1>
+  <p class="lead">Add your CV and the advert. See your score and mistakes, then fix the CV, draft the letter and prepare for the interview.</p>
 </header>
 
-<main>
-  <section class="inputs" aria-label="Your CV and the job">
+<main id="main">
+  <section class="card" id="inputs" aria-label="Your CV and the job">
     <form id="compare">
-      <fieldset>
-        <legend>Your CV</legend>
-        <label for="file">Upload a PDF, DOCX or TXT file (up to 3 MB)</label>
-        <input type="file" id="file" accept=".pdf,.docx,.txt">
-        <label for="cv">Or paste the text</label>
-        <textarea id="cv" rows="7" maxlength="100000"></textarea>
-      </fieldset>
-      <fieldset>
-        <legend>The job</legend>
-        <label for="job">Paste the job advert</label>
-        <textarea id="job" rows="7" maxlength="20000"></textarea>
-      </fieldset>
+      <div class="two">
+        <div>
+          <h2><label for="cv">Your CV</label></h2>
+          <p class="file"><label for="file">PDF, DOCX or TXT, up to 3 MB</label><input type="file" id="file" accept=".pdf,.docx,.txt"></p>
+          <textarea id="cv" rows="8" maxlength="100000" placeholder="Or paste the text of your CV"></textarea>
+        </div>
+        <div>
+          <h2><label for="job">The job</label></h2>
+          <p class="file"><label for="title">Job title</label><input id="title" maxlength="200" autocomplete="off" placeholder="Junior Python Developer"></p>
+          <textarea id="job" rows="8" maxlength="20000" placeholder="Paste the full job advert"></textarea>
+        </div>
+      </div>
       <p id="error" class="error" role="alert" hidden></p>
       <div class="actions">
-        <button type="submit" id="go">Compare CV and job</button>
+        <button type="submit" id="go">Check my CV</button>
         <button type="button" class="quiet" id="example">Use an example</button>
+        <p class="small">Kept in memory for up to one hour, never saved to disk. <a href="/privacy">Privacy</a> <button type="button" class="link" id="forget" hidden>Delete my CV now</button></p>
       </div>
-      <p class="small">Your CV stays in the server's memory for up to one hour and is never saved to disk. <button type="button" class="link" id="forget" hidden>Delete it now</button></p>
     </form>
   </section>
 
-  <section id="result" aria-live="polite" aria-label="Result">
-    <div class="empty" id="empty"><p>Your result will appear here.</p><p class="small">Skills you have look <mark>like this</mark>, and missing ones look <span class="miss">like this</span>.</p></div>
-    <div id="filled" hidden>
-      <p class="label">Overall score</p>
-      <p class="score"><strong id="score"></strong><span>/100</span></p>
-      <div class="bar"><div id="bar"></div></div>
-      <dl class="parts" id="parts"></dl>
-      <p id="facts" class="small"></p>
-      <div class="chance" id="chance">
-        <h2>Chance of being shortlisted: <span id="level"></span></h2>
-        <ul id="reasons"></ul>
-        <p class="small" id="chanceNote"></p>
+  <div class="tabs" role="tablist" aria-label="Tools" id="tabs">
+    <button role="tab" type="button" id="tab-score" aria-controls="score-panel" aria-selected="true">Score</button>
+    <button role="tab" type="button" id="tab-fix" aria-controls="fix-panel" aria-selected="false" tabindex="-1">Mistakes</button>
+    <button role="tab" type="button" id="tab-lines" aria-controls="lines-panel" aria-selected="false" tabindex="-1">Better lines</button>
+    <button role="tab" type="button" id="tab-letter" aria-controls="letter-panel" aria-selected="false" tabindex="-1">Cover letter</button>
+    <button role="tab" type="button" id="tab-interview" aria-controls="interview-panel" aria-selected="false" tabindex="-1">Interview</button>
+    <button role="tab" type="button" id="tab-jobs" aria-controls="jobs-panel" aria-selected="false" tabindex="-1">Find jobs</button>
+    <button role="tab" type="button" id="tab-saved" aria-controls="saved-panel" aria-selected="false" tabindex="-1">My applications</button>
+    <button role="tab" type="button" id="tab-chat" aria-controls="chat-panel" aria-selected="false" tabindex="-1">Ask AI</button>
+  </div>
+
+  <section class="card panel" role="tabpanel" id="score-panel" aria-labelledby="tab-score">
+    <p class="empty" data-empty>Add your CV and a job, then press <strong>Check my CV</strong>. Your score will appear here.</p>
+    <div data-filled hidden>
+      <div class="two top">
+        <div>
+          <h2 id="forJob"></h2>
+          <p class="score"><strong id="score"></strong><span>/100</span> <em id="change"></em></p>
+          <div class="bar"><div id="bar"></div></div>
+          <dl class="parts" id="parts"></dl>
+          <p id="facts" class="small"></p>
+          <div class="actions noprint"><button type="button" id="save">Save this job</button><button type="button" class="quiet" id="print">Save report as PDF</button></div>
+        </div>
+        <div>
+          <div class="chance" id="chance">
+            <h2>Chance of being shortlisted: <span id="level"></span></h2>
+            <ul id="reasons"></ul>
+            <p class="small" id="chanceNote"></p>
+          </div>
+          <h3>Skills you have</h3><p id="have" class="chips"></p>
+          <h3>Missing required skills</h3><p id="must" class="chips"></p>
+          <div id="niceBox"><h3>Missing, but optional</h3><p id="nice" class="chips"></p></div>
+        </div>
       </div>
-      <h3>Skills you have</h3><p id="have" class="chips"></p>
-      <h3>Missing required skills</h3><p id="must" class="chips"></p>
-      <div id="niceBox"><h3>Missing, but optional</h3><p id="nice" class="chips"></p></div>
-      <details id="planBox"><summary>What to learn first</summary><ol id="plan"></ol></details>
+      <h3 class="big">What to do with this CV</h3>
+      <ul class="feedback" id="feedback"></ul>
+      <div id="planBox"><h3 class="big">What to learn first</h3><ol id="plan"></ol></div>
     </div>
   </section>
 
-  <section class="wide" id="feedbackBox" aria-label="Feedback on your CV" hidden>
-    <h2>Feedback on your CV</h2>
-    <ul class="feedback" id="feedback"></ul>
-    <div class="checks">
-      <div><h3 id="formatTitle">Formatting</h3><ul id="formatting"></ul></div>
-      <div><h3 id="contentTitle">Content</h3><ul id="content"></ul></div>
-      <div><h3 id="spellTitle">Spelling</h3><ul id="spelling"></ul></div>
+  <section class="card panel" role="tabpanel" id="fix-panel" aria-labelledby="tab-fix" hidden>
+    <p class="empty" data-empty>Check your CV first. Its spelling and formatting mistakes will be marked here.</p>
+    <div data-filled hidden>
+      <h2>Your CV with the mistakes marked</h2>
+      <p class="small"><span class="bad">Spelling</span> and <span class="odd">formatting</span>. Hover over or tap a mark to see the fix.</p>
+      <p id="tip" class="tip" role="status"></p>
+      <pre id="marked" tabindex="0" aria-label="CV text with mistakes marked"></pre>
+      <div class="actions noprint"><button type="button" class="quiet" id="copyFixed">Copy the text with spelling fixed</button></div>
+      <div class="checks">
+        <div><h3 id="formatTitle">Formatting</h3><ul id="formatting"></ul></div>
+        <div><h3 id="contentTitle">Content</h3><ul id="content"></ul></div>
+        <div><h3 id="spellTitle">Spelling</h3><ul id="spelling"></ul></div>
+      </div>
     </div>
-    <h3>Your CV with the mistakes marked</h3>
-    <p class="small"><span class="bad">Spelling</span> and <span class="odd">formatting</span>. Hover over or tap a mark to see the fix.</p>
-    <p id="tip" class="tip" role="status">Nothing selected.</p>
-    <pre id="marked" tabindex="0" aria-label="CV text with mistakes marked"></pre>
   </section>
 
-  <section class="chat" aria-label="Assistant">
+  <section class="card panel" role="tabpanel" id="lines-panel" aria-labelledby="tab-lines" hidden>
+    <h2>Turn weak lines into strong ones</h2>
+    <p class="intro">Each suggestion is checked: if the AI adds a number or a tool that was not in your line, it is thrown away.</p>
+    <div class="actions"><button type="button" id="linesGo">Improve my lines</button></div>
+    <p class="small ai">This sends your work and project lines to the AI provider, Groq.</p>
+    <div id="lines" aria-live="polite"></div>
+  </section>
+
+  <section class="card panel" role="tabpanel" id="letter-panel" aria-labelledby="tab-letter" hidden>
+    <h2>Draft a cover letter</h2>
+    <p class="intro">It uses only facts from your CV. Read it, fill in the brackets and make it sound like you.</p>
+    <form id="letterForm" class="inline"><label for="company">Company name (optional)</label><input id="company" maxlength="100" autocomplete="organization"><button type="submit" id="letterGo">Write a draft</button></form>
+    <p class="small ai">This sends your CV, without your name and contact details, to the AI provider, Groq.</p>
+    <div id="letterBox" aria-live="polite" hidden>
+      <ul id="letterWarnings" class="warn"></ul>
+      <label for="letter">Your draft</label>
+      <textarea id="letter" rows="18"></textarea>
+      <div class="actions"><button type="button" class="quiet" id="copyLetter">Copy letter</button></div>
+    </div>
+  </section>
+
+  <section class="card panel" role="tabpanel" id="interview-panel" aria-labelledby="tab-interview" hidden>
+    <h2>Prepare for the interview</h2>
+    <p class="intro">Questions based on your own CV and this job. Practise saying each answer out loud.</p>
+    <div class="actions"><button type="button" id="interviewGo">Get my questions</button></div>
+    <p class="small ai">This sends your CV, without your name and contact details, to the AI provider, Groq.</p>
+    <ol id="questions" aria-live="polite"></ol>
+  </section>
+
+  <section class="card panel" role="tabpanel" id="jobs-panel" aria-labelledby="tab-jobs" hidden>
+    <h2>Find jobs that fit your CV</h2>
+    <form id="jobForm" class="inline"><label for="query">Job title or skill</label><input id="query" maxlength="200" placeholder="Python developer"><button type="submit" id="jobGo">Search</button></form>
+    <p class="small" id="jobNote" role="status"></p>
+    <ul id="jobList" class="jobs"></ul>
+  </section>
+
+  <section class="card panel" role="tabpanel" id="saved-panel" aria-labelledby="tab-saved" hidden>
+    <h2>My applications</h2>
+    <p class="intro">Saved only in this browser. Clearing your browser data removes the list.</p>
+    <p id="savedEmpty" class="empty">Nothing saved yet. Press <strong>Save this job</strong> on the Score tab or in Find jobs.</p>
+    <div class="scroll"><table id="savedTable" hidden><thead><tr><th>Job</th><th>Score</th><th>Saved</th><th>Status</th><th><span class="hide">Remove</span></th></tr></thead><tbody id="saved"></tbody></table></div>
+  </section>
+
+  <section class="card panel" role="tabpanel" id="chat-panel" aria-labelledby="tab-chat" hidden>
     <h2>Ask the assistant</h2>
-    <p class="small">It works in English, Urdu or Roman Urdu. Under each answer you can see the MCP tools it used.</p>
+    <p class="intro">Write in English, Urdu or Roman Urdu. Under each answer you can see the MCP tools it used.</p>
     <div id="log" role="log"></div>
     <div class="suggest" id="suggest">
       <button type="button" class="quiet">Does my CV fit this job?</button>
-      <button type="button" class="quiet">What should I learn?</button>
       <button type="button" class="quiet">What are my chances?</button>
-      <button type="button" class="quiet">Review my CV</button>
+      <button type="button" class="quiet">What should I learn?</button>
       <button type="button" class="quiet">Find Python jobs for me</button>
     </div>
-    <form id="ask">
-      <label for="msg" class="hide">Your question</label>
-      <input id="msg" maxlength="2000" autocomplete="off" placeholder="Mere liye React jobs dhoondo">
-      <button type="submit" id="send">Ask</button>
-    </form>
+    <form id="ask" class="inline"><label for="msg" class="hide">Your question</label><input id="msg" maxlength="2000" autocomplete="off" placeholder="Mere liye React jobs dhoondo"><button type="submit" id="send">Ask</button></form>
   </section>
 </main>
 
-<footer><p>Live jobs come from <a href="https://remotive.com" rel="noopener">Remotive</a> and <a href="https://www.arbeitnow.com" rel="noopener">Arbeitnow</a>. Developers: see the <a href="/docs">REST API docs</a>.</p></footer>
+<footer><p>Live jobs come from <a href="https://remotive.com" rel="noopener">Remotive</a> and <a href="https://www.arbeitnow.com" rel="noopener">Arbeitnow</a>. <a href="/privacy">Privacy</a>. For developers: <a href="/docs">REST API</a>.</p></footer>
+<div id="toast" role="status"></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

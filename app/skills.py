@@ -25,7 +25,7 @@ _RAW = {
     "CSS": (r"css3?", "https://developer.mozilla.org/en-US/docs/Web/CSS"),
     "Tailwind CSS": (r"tailwind(?:\s?css)?", "https://tailwindcss.com/docs"),
     "Bootstrap": (r"bootstrap", "https://getbootstrap.com/docs/"),
-    "React": (r"react(?:\.?js)?(?![\s-]native)", "https://react.dev/learn"),
+    "React": (r"(?<!to )(?<!can )react(?:\.?js)?(?![\s-]native|\s+(?:to|quickly|fast|on|when|appropriately)\b)", "https://react.dev/learn"),
     "Next.js": (r"next\.?js", "https://nextjs.org/learn"),
     "Vue": (r"vue(?:\.?js)?", "https://vuejs.org/guide/"),
     "Angular": (r"angular(?:js)?", "https://angular.dev/"),

@@ -161,7 +161,7 @@ def formatting_checks(text: str, layout: dict) -> list[dict]:
              and not (b == "React" and re.match(r"\s+(?:to|quickly|fast)\b", text[m.end() :]))]
     names = sorted({f"{m.group()} → {b}" for m, b in wrong})
     checks.append(_check("Technology names written correctly", 2, not wrong, f"Fix the capitals: {', '.join(names[:5])}.",
-                         [{"start": m.start(), "end": m.end(), "kind": "format", "tip": f"Write it as {b}"} for m, b in wrong]))
+                         [{"start": m.start(), "end": m.end(), "kind": "format", "tip": f"Write it as {b}", "fix": b} for m, b in wrong]))
 
     first = list(re.finditer(r"\b(?:I|I'm|I’m|I've|my|My|me)\b(?!\.)", text))
     checks.append(_check("No 'I' or 'my'", 1, len(first) <= 1, "Leave out 'I' and 'my': write 'Built a website', not 'I built a website'.", _spans(first if len(first) > 1 else [], "Leave out I / my / me")))
@@ -193,7 +193,7 @@ def review(text: str, layout: dict | None = None) -> dict:
         "spelling": {"got": max(0, 20 - 4 * len(unique)) if english else None, "of": 20},
     }
     counted = [p for p in parts.values() if p["got"] is not None]
-    marks = [dict(start=m["start"], end=m["end"], kind="spelling", tip=f"Did you mean '{m['suggestion']}'?") for m in mistakes]
+    marks = [dict(start=m["start"], end=m["end"], kind="spelling", tip=f"Did you mean '{m['suggestion']}'?", fix=m["suggestion"]) for m in mistakes]
     for c in content + formatting:
         marks += c.pop("marks")
     return {

@@ -9,10 +9,19 @@ Website ──> FastAPI REST API ──> CV reader, ML model, Remotive and Arbei
    │              ▲
    └─ /api/chat   │ HTTP
         │         │
-     AI agent ──> MCP client ──stdio──> MCP server (7 tools)
+     AI agent ──> MCP client ──stdio──> MCP server (10 tools)
         │
         └──> language model API (optional)
 ```
+
+## What it does
+
+- Scores a CV against a job, with marks for content, formatting and spelling
+- Marks the mistakes in the CV text and estimates the chance of being shortlisted
+- Rewrites weak CV lines, drafts a cover letter and lists interview questions
+- Finds live jobs ranked against the CV, and keeps a list of applications in the browser
+
+AI text is checked before it is shown: a rewritten line with a number or a tool that the original line did not have is rejected, and a letter comes with warnings about claims the CV does not support.
 
 ## Run it
 

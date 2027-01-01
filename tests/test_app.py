@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import re
@@ -12,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sklearn.model_selection import cross_val_score
 
-from app import jobs, ml
+from app import cv, jobs, limits, ml, writer
 from app.agent import _wrong_language, is_roman_urdu
 from app.cv import read_file
 from app.main import app
@@ -34,6 +35,8 @@ def api(monkeypatch):
         raise OSError("offline")
     monkeypatch.setattr(jobs, "_get", offline)
     jobs._cache.clear()
+    limits._visits.clear()
+    monkeypatch.setattr(writer, "enabled", lambda: False)
     return TestClient(app)
 
 
@@ -133,6 +136,64 @@ def test_evaluate(api):
     assert "ali@example.com" not in str(r) and "1234567" not in str(r)
     h = api.get(f"/api/cv/{cv_id}/highlights").json()
     assert h["text"] == BAD_CV and h["marks"]
+
+
+JOB_DICT = {"title": "Backend Developer", "description": JOB}
+
+
+def person(text):
+    return {"text": text, **cv.profile(text)}
+
+
+def with_model(monkeypatch, answer):
+    async def ask(system, user):
+        with_model.sent = user
+        return answer
+    monkeypatch.setattr(writer, "enabled", lambda: True)
+    monkeypatch.setattr(writer, "_ask", ask)
+
+
+def test_invented_facts_are_rejected(monkeypatch):
+    text = "Sara\nProjects\n• Built a shop website with React\n• Made a chatbot using Python"
+    with_model(monkeypatch, """Here: [{"n": 1, "better": "Built a React shop used by 500 customers"},
+                                       {"n": 2, "better": "Developed a Python chatbot answering [number of questions] a day"}]""")
+    lines = asyncio.run(writer.improve_lines(person(text), JOB_DICT))["lines"]
+    assert lines[0]["by"] == "rules" and "500" not in lines[0]["better"]
+    assert lines[1]["by"] == "ai"
+    assert not writer.supported("Built a site with React and Docker", "Built a site with React")
+
+
+def test_letter_warns_and_hides_contact(monkeypatch):
+    with_model(monkeypatch, "Dear team, I know Docker and raised sales by 40%.")
+    r = asyncio.run(writer.cover_letter(person(BAD_CV), JOB_DICT))
+    assert r["mode"] == "ai" and "Docker" in r["warnings"][0] and "40" in r["warnings"][1]
+    for private in ("Ali Raza", "ali@example.com", "1234567", "github.com"):
+        assert private not in with_model.sent
+
+
+def test_writing_falls_back_to_rules(monkeypatch):
+    with_model(monkeypatch, "sorry, no list")
+    assert asyncio.run(writer.interview_questions(person(CV), JOB_DICT))["mode"] == "rules"
+    r = asyncio.run(writer.improve_lines(person(BAD_CV), JOB_DICT))
+    assert r["lines"][1]["better"].startswith("Handled the database management")
+
+
+def test_writing_endpoints_and_limit(api):
+    cv_id, job_id = ids(api)
+    both = {"cv_id": cv_id, "job_id": job_id}
+    me = {"X-Forwarded-For": "9.9.9.9"}
+    assert api.post("/api/cover-letter", json={**both, "company": "Acme"}, headers=me).json()["letter"].startswith("Dear Acme team")
+    assert len(api.post("/api/interview", json=both, headers=me).json()["questions"]) >= 4
+    codes = [api.post("/api/improve-lines", json=both, headers=me).status_code for _ in range(8)]
+    assert codes == [200] * 6 + [429] * 2
+
+
+def test_pages_and_headers(api):
+    r = api.get("/")
+    assert "default-src 'self'" in r.headers["content-security-policy"]
+    assert api.get("/privacy").status_code == 200 and "content-security-policy" not in api.get("/docs").headers
+    job = api.get("/api/jobs/sample_1").json()
+    assert "FastAPI" in job["description"]
 
 
 def test_docx_layout(tmp_path):

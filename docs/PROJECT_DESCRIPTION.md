@@ -15,6 +15,9 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 - **CV marks:** gives the CV a mark out of 100 for content (50), formatting (30) and spelling (20), and highlights the mistakes in the text.
 - **Shortlist estimate:** says whether the chance of being shortlisted is low, medium or high, with the reasons.
 - **Personal feedback:** quotes lines from the user's own CV and says what to change.
+- **Better lines:** rewrites weak CV lines. A suggestion that adds a number or tool not in the original line is rejected.
+- **Cover letter and interview questions:** drafts based on the CV and the job, with warnings about unsupported claims.
+- **My applications:** a list of saved jobs with their status, kept only in the user's browser.
 - **Job search:** gets live jobs from the Remotive and Arbeitnow APIs and ranks them by match score.
 - **AI assistant:** answers questions in chat and shows which MCP tools it used.
 
@@ -30,7 +33,7 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 
 | Component | Where it is in the project |
 |---|---|
-| MCP server and tools | `app/mcp_server.py`, with 7 tools |
+| MCP server and tools | `app/mcp_server.py`, with 10 tools |
 | MCP client and AI agent | `app/agent.py` |
 | FastAPI backend | `app/main.py` |
 | REST API integration | Each MCP tool calls a FastAPI endpoint |
@@ -48,6 +51,9 @@ Fresh graduates often apply for jobs without knowing whether their CV fits the a
 | `skill_gap` | `POST /api/skill-gap` | Makes a learning plan |
 | `search_jobs` | `GET /api/jobs` | Searches and ranks live jobs |
 | `evaluate_application` | `POST /api/evaluate` | Overall score, shortlist estimate and feedback |
+| `improve_cv_lines` | `POST /api/improve-lines` | Rewrites weak CV lines |
+| `write_cover_letter` | `POST /api/cover-letter` | Drafts a cover letter |
+| `interview_questions` | `POST /api/interview` | Lists questions to prepare |
 | `review_cv` | `GET /api/cv/{cv_id}/review` | Marks content, formatting and spelling |
 
 ## Machine learning
@@ -56,7 +62,7 @@ The overall score is 70% job match and 30% CV marks. The job match combines thre
 
 ## Privacy
 
-CVs stay in server memory for up to one hour and are not saved to disk. The user can delete a CV at any time. The backend does not send the CV text to the language model; the model receives tool results such as skills, scores, misspelled words and short lines from the CV with contact details removed, plus whatever the user types in the chat.
+CVs stay in server memory for up to one hour and are not saved to disk. The user can delete a CV at any time. For the cover letter and interview questions, the CV text is sent to the language model (Groq) after the name line and contact details are removed. Better lines sends only work and project lines. In the chat, the model receives tool results such as skills, scores, misspelled words and short lines from the CV with contact details removed, plus whatever the user types in the chat.
 
 ## Limitations
 

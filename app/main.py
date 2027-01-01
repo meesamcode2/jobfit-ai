@@ -1,27 +1,26 @@
 """JobFit AI: FastAPI backend (REST API) and website."""
-import time
-from collections import deque
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 load_dotenv()
 
-from . import advice, agent, cv, jobs, ml  # noqa: E402  (after load_dotenv)
+from . import advice, agent, cv, jobs, ml, writer  # noqa: E402  (after load_dotenv)
+from .limits import ai_limit, safe_headers  # noqa: E402
 from .review import review  # noqa: E402
 from .store import TTLStore  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_UPLOAD = 3 * 1024 * 1024
 
-app = FastAPI(title="JobFit AI", version="2.0.0", description="Compares a CV with job adverts. Used by the website and by the MCP server.")
+app = FastAPI(title="JobFit AI", version="3.0.0", description="Compares a CV with job adverts. Used by the website and by the MCP server.")
+app.middleware("http")(safe_headers)
 cvs = TTLStore("cv")
 custom_jobs = TTLStore("job")
-_chat_times: deque[float] = deque()
 
 
 class CVText(BaseModel):
@@ -36,6 +35,10 @@ class JobText(BaseModel):
 class Pair(BaseModel):
     cv_id: str
     job_id: str
+
+
+class LetterRequest(Pair):
+    company: str = Field(default="", max_length=100)
 
 
 class ChatTurn(BaseModel):
@@ -132,15 +135,22 @@ def search_jobs(query: str = Query("", max_length=200), cv_id: str | None = None
     if not found and person:  # nothing for these words: fall back to the skills in the CV
         found, source = jobs.search(" ".join(person["skills"]))
     results = []
-    for job in found[: 40 if person else limit]:
+    for hits, job in found[: 60 if person else limit]:
         item = {k: job[k] for k in ("job_id", "title", "company", "location", "url", "source")}
         if person:
             result = ml.match(person["text"], person["skills"], job["description"])
             item |= {k: result[k] for k in ("score", "verdict", "matched_skills", "missing_required")}
+            item["_rank"] = item["score"] + (min(15, 4 * hits) if keyword_match else 0)  # a title hit counts for something
         results.append(item)
     if person:
-        results.sort(key=lambda j: -j["score"])
+        results.sort(key=lambda j: -j.pop("_rank"))
     return {"source": source, "keyword_match": keyword_match, "count": len(results[:limit]), "jobs": results[:limit]}
+
+
+@app.get("/api/jobs/{job_id}", tags=["Jobs"])
+def job_details(job_id: str):
+    job = get_job(job_id)
+    return {k: job.get(k) for k in ("title", "company", "location", "url", "source", "description")}
 
 
 @app.post("/api/match", tags=["Matching"])
@@ -162,20 +172,50 @@ def evaluate(body: Pair):
     return advice.evaluate(person, job, get_review(person))
 
 
-@app.post("/api/chat", tags=["Agent"])
+async def _write(kind: str, body: Pair, work) -> dict:
+    """Run a writing task once per CV and job; asking again returns the same result."""
+    person, job = get_cv(body.cv_id), get_job(body.job_id)
+    done = person.setdefault("written", {})
+    key = (kind, body.job_id, getattr(body, "company", ""))
+    if key in done:
+        return done[key]
+    result = await work(person, job)
+    if result["mode"] == "ai" or not writer.enabled():  # after a failed model call, the next try may work
+        done[key] = result
+    return result
+
+
+@app.post("/api/improve-lines", tags=["Writing"], dependencies=[Depends(ai_limit)])
+async def improve_lines(body: Pair):
+    """Better versions of the CV's own lines. Invented numbers and tools are rejected."""
+    return await _write("lines", body, writer.improve_lines)
+
+
+@app.post("/api/cover-letter", tags=["Writing"], dependencies=[Depends(ai_limit)])
+async def cover_letter(body: LetterRequest):
+    """A draft cover letter, with warnings about claims the CV does not support."""
+    return await _write("letter", body, lambda p, j: writer.cover_letter(p, j, body.company.strip()))
+
+
+@app.post("/api/interview", tags=["Writing"], dependencies=[Depends(ai_limit)])
+async def interview(body: Pair):
+    """Interview questions to prepare for this CV and this job."""
+    return await _write("interview", body, writer.interview_questions)
+
+
+@app.post("/api/chat", tags=["Agent"], dependencies=[Depends(ai_limit)])
 async def chat(body: ChatRequest):
     """Ask the AI agent. It reaches everything above only through MCP tools."""
-    now = time.monotonic()
-    while _chat_times and _chat_times[0] < now - 60:
-        _chat_times.popleft()
-    if len(_chat_times) >= 20:
-        raise HTTPException(429, "Too many questions right now. Try again in a minute.")
-    _chat_times.append(now)
     if body.cv_id:
         get_cv(body.cv_id)
     if body.job_id:
         get_job(body.job_id)
     return await agent.run(body.message, body.cv_id, body.job_id, [t.model_dump() for t in body.history])
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy():
+    return FileResponse(STATIC / "privacy.html")
 
 
 @app.get("/", include_in_schema=False)
